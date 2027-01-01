@@ -41,5 +41,6 @@ All three forms of `scripts/check` build the site and test each internal link, b
 | Each formula renders | `site/check-site.js` |
 | A page with no Vietnamese file shows the English one | `site/build.js` |
 | A post has one chapter as its first category: Life, Interests, Engineering, or Memories | `site/themes/paper/scripts/paper.cjs` |
-| A post has `title`, `date`, and `lang` in its header | only this text |
+| A post has `date: YYYY-MM-DD` in its header, and its address and its page show this date | `site/check-site.js` |
+| A post has `title` and `lang` in its header | only this text |
 | An agent does not publish a text in the name of the author that the author did not read | only this text |
