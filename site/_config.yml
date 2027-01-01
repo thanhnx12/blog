@@ -2,10 +2,23 @@ title: Thanh Nguyen's Blog
 author: Nguyen Xuan Thanh
 timezone: Asia/Ho_Chi_Minh
 permalink: :year/:month/:day/:title/
-theme: icarus
+theme: paper
 updated_option: date
 syntax_highlighter: highlight.js
+highlight:
+  line_number: false
+  wrap: false
+index_generator:
+  per_page: 0
+archive_generator:
+  per_page: 0
+category_generator:
+  per_page: 0
+tag_generator:
+  per_page: 0
 markdown:
+  anchors:
+    level: 1
   images:
     prepend_root: true
   plugins:

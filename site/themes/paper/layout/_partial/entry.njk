@@ -1,0 +1,1 @@
+<li><a class="entry" href="{{ url_for(post.path) }}"><span{{ ' lang="' + post.lang + '"' if post.lang }}>{{ post.title | escape }}</span><i class="leader" aria-hidden="true"></i><time datetime="{{ date_xml(post.date) }}">{{ day(post.date, form) }}</time></a></li>

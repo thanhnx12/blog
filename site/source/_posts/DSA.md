@@ -3,8 +3,7 @@ title: DeepSeek Sparse Attention detail analysis
 date: 2026-01-05
 lang: en
 categories:
-  - Technology
-  - Machine Learning
+  - Engineering
 tags:
   - Machine Learning
 toc: true

@@ -1,13 +1,21 @@
 language: vi
-description: Ghi chép về vLLM, suy luận LLM và GPU AMD.
+description: "Sổ ghi chép cá nhân: cuộc sống, điều tôi hứng thú, công việc kỹ thuật và những kỷ niệm để xem lại."
 url: https://thanhnx12.github.io/blog/vi
 source_dir: .source-vi
 public_dir: public/vi
 theme_config:
-  navbar:
-    menu:
-      Trang chủ: /
-      Lưu trữ: /archives
-      Dự án: /projects
-      Giới thiệu: /about
-      English: https://thanhnx12.github.io/blog/
+  github: https://github.com/thanhnx12
+  menu:
+    Trang chủ: /
+    Lưu trữ: /archives/
+    Dự án: /projects/
+    Giới thiệu: /about/
+  other_language:
+    name: English
+    lang: en
+    url: https://thanhnx12.github.io/blog/
+  intro:
+    lead: Sổ ghi chép về cuộc sống, công việc và những điều tôi thích
+    text:
+      - Tôi viết ở đây về cuộc sống, những điều tôi hứng thú, và công việc của tôi với <strong>vLLM</strong> và <strong>GPU AMD</strong>.
+      - Tôi cũng lưu kỷ niệm ở đây, để sau này có thể quay lại xem.

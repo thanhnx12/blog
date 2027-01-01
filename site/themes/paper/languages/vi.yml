@@ -1,0 +1,25 @@
+chapter:
+  Life: Cuộc sống
+  Interests: Điều tôi hứng thú
+  Engineering: Kỹ thuật
+  Memories: Kỷ niệm
+month_form: "[Tháng] M, YYYY"
+day_form: "D [tháng] M, YYYY"
+short_day_form: D/M
+main_menu: Trình đơn chính
+no_entries: Chưa có bài nào
+all_entries: Tất cả các bài
+album: Từ cuốn album
+archives: Lưu trữ
+categories: Chuyên mục
+tags: Thẻ
+contents: Mục lục
+in_chapter: trong %s
+minutes: Đọc %d phút
+search: Tìm kiếm
+search_label: Tìm trong blog
+no_results: Không tìm thấy
+close: Đóng
+copy: Chép
+copied: Đã chép
+skip: Đến nội dung

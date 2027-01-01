@@ -1,0 +1,25 @@
+chapter:
+  Life: Life
+  Interests: Interests
+  Engineering: Engineering
+  Memories: Memories
+month_form: MMM YYYY
+day_form: D MMMM YYYY
+short_day_form: D MMM
+main_menu: Main
+no_entries: No entries yet
+all_entries: All entries
+album: From the album
+archives: Archives
+categories: Categories
+tags: Tags
+contents: Contents
+in_chapter: in %s
+minutes: "%d min read"
+search: Search
+search_label: Search the blog
+no_results: Nothing found
+close: Close
+copy: Copy
+copied: Copied
+skip: Skip to the text

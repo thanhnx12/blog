@@ -1,0 +1,8 @@
+# The photos of the home page, the newest first. The first one is beside the introduction, and the next three are in the album.
+# Remove the place from a photo before you add it:
+#   exiftool -overwrite_original -all= --icc_profile:all -tagsfromfile @ -orientation <file>
+#
+# - image: /images/<name>.jpg
+#   caption:
+#     en: The caption and the date
+#     vi: Chú thích và ngày

@@ -1,0 +1,2 @@
+{%- set caption = photo.caption[config.language] | escape -%}
+<figure class="mount"><img src="{{ url_for(photo.image) }}" alt="{{ caption }}"><figcaption>{{ caption }}</figcaption></figure>

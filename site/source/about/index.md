@@ -1,5 +1,7 @@
 ---
 title: About me and this site
+photo: /images/avatar.jpg
+photo_caption: AI System Engineer. Hanoi, Vietnam
 ---
 
 ### Who am I
@@ -20,8 +22,11 @@ I created this site because I want to follow in his footsteps. I am not an exper
 
 ### About This Site
 
-This blog is my personal logbook. I built it to:
+This blog is my personal logbook. It is not only about LLM inference optimization. I built it to:
 
+* **Write about my life:** What happens outside of work, and what I think about it.
+* **Share what interests me:** Anything that I am curious about, technical or not.
+* **Keep memories:** I want to come back later and see these moments again.
 * **Document my work:** Especially the tricky parts of System Engineering, vLLM, and the AMD ROCm ecosystem.
 * **Share what I learn:** If I spend days fixing a bug, I want to write it down so you (and the future me) don't have to.
 * **Track my growth:** To keep a record of my journey from a fresh graduate to a senior engineer.

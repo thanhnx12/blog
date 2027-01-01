@@ -1,0 +1,33 @@
+{%- set home = is_home() -%}
+{%- set title = page.title or (category_name(page.category) if page.category else page.tag) or (t("archives") if is_archive() else "") -%}
+<!DOCTYPE html>
+<html lang="{{ config.language }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ (title | escape) + " - " if title and not home }}{{ config.title }}</title>
+{{ open_graph({ description: config.description if home else page.description }) }}
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F9E9C3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2A1D0D" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="{{ url_for("/images/logo.svg") }}">
+<link rel="stylesheet" href="{{ url_for("/vendor/literata/style.css") }}">
+<link rel="stylesheet" href="{{ url_for("/vendor/literata-italic/style.css") }}">
+<link rel="stylesheet" href="{{ url_for("/vendor/jetbrains-mono/style.css") }}">
+<link rel="stylesheet" href="{{ url_for("/vendor/katex/style.css") }}">
+<link rel="stylesheet" href="{{ url_for("/css/paper.css") }}">
+<script src="{{ url_for("/js/paper.js") }}" defer></script>
+</head>
+<body data-copy="{{ t("copy") }}" data-copied="{{ t("copied") }}">
+<a class="skip" href="#page_main">{{ t("skip") }}</a>
+{{ partial("_partial/header", { home: home }) }}
+<main id="page_main" class="page">
+{{ body }}
+</main>
+<footer class="page"><p>{{ config.description }}</p></footer>
+<dialog aria-label="{{ t("search_label") }}" data-index="{{ url_for("/search.json") }}" data-none="{{ t("no_results") }}">
+<form method="dialog"><input type="search" aria-label="{{ t("search_label") }}" placeholder="{{ t("search_label") }}" autocomplete="off"><button>{{ t("close") }}</button></form>
+<div class="results" aria-live="polite"></div>
+</dialog>
+</body>
+</html>

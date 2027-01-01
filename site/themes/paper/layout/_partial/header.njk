@@ -1,0 +1,20 @@
+{%- set tag = "h1" if home else "div" -%}
+<header class="page{{ " big" if home }}">
+<div class="row">
+<{{ tag }} class="name"><a href="{{ url_for("/") }}">{{ config.title }}</a></{{ tag }}>
+<div class="links">
+<a href="{{ theme.other_language.url }}{{ page.path | replace("index.html", "") if is_post() or is_page() }}" lang="{{ theme.other_language.lang }}" hreflang="{{ theme.other_language.lang }}">{{ theme.other_language.name }}</a>
+<a href="{{ theme.github }}">GitHub</a>
+<a href="{{ url_for("/atom.xml") }}">RSS</a>
+</div>
+</div>
+<div class="row bar">
+<nav aria-label="{{ t("main_menu") }}">
+{%- for name, path in theme.menu %}
+{%- set here = home if path == "/" else page.path.startsWith(path.slice(1)) %}
+<a href="{{ url_for(path) }}"{{ ' aria-current="page"' if here }}>{{ name }}</a>
+{%- endfor %}
+</nav>
+<button type="button" class="open-search" hidden>{{ t("search") }}</button>
+</div>
+</header>

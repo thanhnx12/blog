@@ -1,0 +1,8 @@
+<h1>{{ t("tags") }}</h1>
+<ul class="entries">
+{%- for item in site.tags.sort("name").toArray() %}
+{%- if item.length %}
+<li><a class="entry" href="{{ url_for(item.path) }}"><span>{{ item.name | escape }}</span><i class="leader" aria-hidden="true"></i><span>{{ item.length }}</span></a></li>
+{%- endif %}
+{%- endfor %}
+</ul>

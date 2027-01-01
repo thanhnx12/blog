@@ -23,6 +23,8 @@ for (const name of readdirSync('source/_posts').filter((file) => file.endsWith('
   for (const file of [address, join('vi', address)]) {
     if (!existsSync(join('public', file))) faults.push(`${name}: absent at the address of its date: ${file}`);
   }
+  const shown = new Date(date.slice(1).join('-')).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+  if (existsSync(join('public', address)) && !readFileSync(join('public', address), 'utf8').includes(`>${shown}</time>`)) faults.push(`${name}: the page does not show its date, ${shown}`);
 }
 
 let links = 0;
