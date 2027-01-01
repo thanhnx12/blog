@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, readdirSync, rmSync } from 'node:fs';
 
+const TIME_ZONE_OF_THE_POSTS = 'Asia/Ho_Chi_Minh';
 const LOG_OF_A_FAULT = /\b(ERROR|FATAL)\b/;
 
 function removeCache() {
@@ -11,7 +12,7 @@ function removeCache() {
 function build(language) {
   removeCache();
   const words = ['hexo', 'generate', '--config', `_config.yml,_config.${language}.yml`];
-  const { status, stdout, stderr } = spawnSync('npx', ['--no-install', ...words], { encoding: 'utf8' });
+  const { status, stdout, stderr } = spawnSync('npx', ['--no-install', ...words], { encoding: 'utf8', env: { ...process.env, TZ: TIME_ZONE_OF_THE_POSTS } });
   const log = stdout + stderr;
   if (status !== 0 || LOG_OF_A_FAULT.test(log)) {
     console.error(log);
