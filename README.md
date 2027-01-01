@@ -1,4 +1,4 @@
-# Thanh Nguyen's Blog
+# thanhnx12's Blog
 
 The personal logbook of Nguyen Xuan Thanh: life, interests, engineering, and memories. English and Vietnamese.
 
