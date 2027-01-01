@@ -13,6 +13,18 @@ function fileOf(path) {
   return existsSync(file) && statSync(file).isDirectory() ? join(file, 'index.html') : file;
 }
 
+for (const name of readdirSync('source/_posts').filter((file) => file.endsWith('.md'))) {
+  const date = readFileSync(join('source/_posts', name), 'utf8').match(/^date: (\d{4})-(\d{2})-(\d{2})/m);
+  if (!date) {
+    faults.push(`${name}: no date in the header`);
+    continue;
+  }
+  const address = join(...date.slice(1), name.replace(/\.md$/, ''), 'index.html');
+  for (const file of [address, join('vi', address)]) {
+    if (!existsSync(join('public', file))) faults.push(`${name}: absent at the address of its date: ${file}`);
+  }
+}
+
 let links = 0;
 for (const page of pages) {
   const html = readFileSync(join('public', page), 'utf8');
