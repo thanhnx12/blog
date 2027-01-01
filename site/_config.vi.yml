@@ -1,5 +1,5 @@
 language: vi
-description: "Sổ ghi chép cá nhân: cuộc sống, điều tôi hứng thú, công việc kỹ thuật và những kỷ niệm để xem lại."
+description: "Sổ ghi chép cá nhân: cuộc sống, điều mình hứng thú, công việc kỹ thuật và những kỷ niệm để xem lại."
 url: https://thanhnx12.github.io/blog/vi
 source_dir: .source-vi
 public_dir: public/vi
@@ -15,7 +15,7 @@ theme_config:
     lang: en
     url: https://thanhnx12.github.io/blog/
   intro:
-    lead: Sổ ghi chép về cuộc sống, công việc và những điều tôi thích
+    lead: Ghi lại cuộc sống, công việc và những điều mình thích
     text:
-      - Tôi viết ở đây về cuộc sống, những điều tôi hứng thú, và công việc của tôi với <strong>vLLM</strong> và <strong>GPU AMD</strong>.
-      - Tôi cũng lưu kỷ niệm ở đây, để sau này có thể quay lại xem.
+      - Mình viết ở đây về cuộc sống, những điều mình hứng thú, và công việc của mình.
+      - Mình cũng lưu kỷ niệm ở đây, để sau này có thể quay lại xem.

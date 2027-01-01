@@ -17,5 +17,5 @@ theme_config:
   intro:
     lead: My logbook of life, work and the things I enjoy
     text:
-      - I write here about my life, what interests me, and my work on <strong>vLLM</strong> and <strong>AMD GPUs</strong>.
+      - I write here about my life, what interests me, and my work.
       - I also keep memories here, so that I can come back later and see them again.

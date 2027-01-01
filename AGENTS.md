@@ -1,4 +1,4 @@
-# Thanh Nguyen's Blog
+# thanhnx12's Blog
 
 The personal blog of Nguyen Xuan Thanh about life, interests, engineering work (vLLM, LLM inference, AMD GPUs), and memories, in English and Vietnamese. It is a static site: Hexo with its own theme "paper", on GitHub Pages.
 
