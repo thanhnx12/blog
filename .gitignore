@@ -5,3 +5,4 @@ site/.source-vi/
 site/db.json
 site/_multiconfig.yml
 *.log
+*_original

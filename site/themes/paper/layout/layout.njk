@@ -1,5 +1,5 @@
 {%- set home = is_home() -%}
-{%- set title = page.title or (t("chapter." + page.category) if page.category else page.tag) or (t("archives") if is_archive() else "") -%}
+{%- set title = page.title or (category_name(page.category) if page.category else page.tag) or (t("archives") if is_archive() else "") -%}
 <!DOCTYPE html>
 <html lang="{{ config.language }}">
 <head>
@@ -19,13 +19,13 @@
 <script src="{{ url_for("/js/paper.js") }}" defer></script>
 </head>
 <body data-copy="{{ t("copy") }}" data-copied="{{ t("copied") }}">
-<a class="skip" href="#main">{{ t("skip") }}</a>
+<a class="skip" href="#page_main">{{ t("skip") }}</a>
 {{ partial("_partial/header", { home: home }) }}
-<main id="main" class="page">
+<main id="page_main" class="page">
 {{ body }}
 </main>
 <footer class="page"><p>{{ config.description }}</p></footer>
-<dialog id="search" aria-label="{{ t("search_label") }}" data-index="{{ url_for("/search.json") }}" data-none="{{ t("no_results") }}">
+<dialog aria-label="{{ t("search_label") }}" data-index="{{ url_for("/search.json") }}" data-none="{{ t("no_results") }}">
 <form method="dialog"><input type="search" aria-label="{{ t("search_label") }}" placeholder="{{ t("search_label") }}" autocomplete="off"><button>{{ t("close") }}</button></form>
 <div class="results" aria-live="polite"></div>
 </dialog>

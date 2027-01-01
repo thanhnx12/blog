@@ -14,19 +14,18 @@ for (const pre of document.querySelectorAll('.prose pre')) {
   });
 }
 
-const links = new Map(Array.from(document.querySelectorAll('.contents a'), (link) => [decodeURIComponent(link.hash.slice(1)), link]));
-const observer = new IntersectionObserver((entries) => {
-  const seen = entries.find((entry) => entry.isIntersecting);
-  if (!seen) return;
-  links.forEach((link) => link.removeAttribute('aria-current'));
-  links.get(seen.target.id).setAttribute('aria-current', 'true');
-}, { rootMargin: '0px 0px -70% 0px' });
-links.forEach((_, id) => observer.observe(document.getElementById(id)));
+const PART_OF_THE_WINDOW_TO_READ = 0.3;
+const links = new Map(Array.from(document.querySelectorAll('.contents a'), (link) => [document.getElementById(decodeURIComponent(link.hash.slice(1))), link]));
+function markCurrentPart() {
+  const current = [...links.keys()].findLast((heading) => heading.getBoundingClientRect().top < innerHeight * PART_OF_THE_WINDOW_TO_READ);
+  links.forEach((link, heading) => (heading === current ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current')));
+}
+if (links.size) addEventListener('scroll', () => requestAnimationFrame(markCurrentPart), { passive: true });
 
-const dialog = document.getElementById('search');
+const dialog = document.querySelector('dialog');
 const input = dialog.querySelector('input');
 const results = dialog.querySelector('.results');
-const opener = document.getElementById('open-search');
+const opener = document.querySelector('.open-search');
 const simple = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase();
 let index;
 

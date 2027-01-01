@@ -1,4 +1,4 @@
-<h1>{{ t("chapter." + page.category) if page.category else (page.tag | escape if page.tag else t("archives")) }}</h1>
+<h1>{{ category_name(page.category) | escape if page.category else (page.tag | escape if page.tag else t("archives")) }}</h1>
 {%- for group in years(page.posts) %}
 <section>
 <h2>{{ group.year }}</h2>

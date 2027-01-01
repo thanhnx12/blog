@@ -1,7 +1,7 @@
 <h1>{{ page.title | escape }}</h1>
 <div class="prose">
 {%- if page.photo %}
-<figure class="mount portrait"><img src="{{ url_for(page.photo) }}" alt="{{ config.author }}"><figcaption>{{ page.photo_caption }}</figcaption></figure>
+<figure class="mount portrait"><img src="{{ url_for(page.photo) }}" alt="{{ config.author }}"><figcaption>{{ page.photo_caption | escape }}</figcaption></figure>
 {%- endif %}
 {{ page.content }}
 </div>

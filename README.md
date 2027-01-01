@@ -24,4 +24,4 @@ toc: true
 
 The first category is the chapter: `Life`, `Interests`, `Engineering`, or `Memories`. Leave out `toc` for a post with no contents list.
 
-To add a photo to the home page, put it in `site/source/images/` and name it in `site/source/_data/album.yml`. Remove its location data first.
+To add a photo to the home page, put it in `site/source/images/` and name it in `site/source/_data/album.yml`. Remove its location data first, with the command in that file.

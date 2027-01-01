@@ -35,6 +35,7 @@ hexo.extend.filter.register('after_post_render', (data) => {
 hexo.extend.helper.register('t', translate);
 hexo.extend.helper.register('day', (date, form) => date.clone().locale(hexo.config.language).format(translate(form)));
 hexo.extend.helper.register('chapter_of', chapterOf);
+hexo.extend.helper.register('category_name', (name) => (hexo.theme.config.chapters.includes(name) ? translate(`chapter.${name}`) : name));
 hexo.extend.helper.register('posts_of', (chapter) => hexo.locals.get('posts').sort('-date').filter((post) => chapterOf(post) === chapter).toArray());
 hexo.extend.helper.register('minutes', (post) => Math.ceil(post._content.split(/\s+/).length / WORDS_IN_A_MINUTE));
 hexo.extend.helper.register('headings', (html) =>
