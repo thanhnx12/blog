@@ -1,0 +1,22 @@
+{
+ "forge_commit": "6ab07e4a69adc68fe382b1eb5631430b159e378c",
+ "files": {
+  ".agents/skills/add-skill/SKILL.md": "4c925b4415313019981c7bc9f62aecfd2698cbe79cf2ad52ef38444704cd47ab",
+  ".agents/skills/address-review/SKILL.md": "f36a2d47c4c462699e959686ee74cfeb64a8501d4b14c210ee7f0167603329d3",
+  ".agents/skills/fix-ci/SKILL.md": "f4c1c4a26e21aec3d98c5cbab436d4605a640c98c82526cd4ce1f7522d572260",
+  ".agents/skills/garden/SKILL.md": "ade4eb3953a5b4449d415cf1c874675a347643dec8acf0b8854253052ee2b7e9",
+  ".agents/skills/open-pr/SKILL.md": "2617b81e5c02979d8c65536a2f13220abeab0e59e9e2d0e1ff52eaa136842331",
+  ".agents/skills/review-pr/SKILL.md": "7659607c1a6fad0bcb6c14417920e18ef51d13b84acfda9d42b3f9ac9c553610",
+  ".forge/WORKFLOW.md": "47ac0a80a899436c4fa6db9aaf7a626304cede9dc923e8889fe2823d1d8ffb09",
+  ".forge/bin/check-secrets": "2975ebd6963dae952c7e62c3eddc4aac9add84a957b3089dbe036f29cf529c73",
+  ".forge/bin/gh": "ffe4bdf16c7b09acc087db40663ab685d06e26fbcd3d74a4e9f1d859345c0304",
+  ".forge/bin/kit-check": "df689f2ef48a983bb0311d49f6267f90d2d791d63d4e2fa1b3ea180bb7f67c60",
+  ".forge/bin/pr": "70eab04684f3b12b4813fe1a0544e301f623062f50550ff5d337437d16896739",
+  ".forge/issue.md": "af785a65cb56a8c28e6908a46b938542816b2d05f881c1f9d15980082e91670f",
+  ".github/pull_request_template.md": "1fbcdcb717ec91accd62b06b7c47dabc7be70f10c8083bfab2678196c379d234",
+  ".github/workflows/ci.yml": "177058c140211ade6644ced6724ab40d2a76ac11fa7c83e1f818469ece251405",
+  ".github/workflows/main.yml": "8cc6e17176b712bdfd819c2f444760ed5ed9cdecce580f6a1e2dd7179036ce2e",
+  ".github/workflows/pull-request.yml": "b43a14ed3857a8f9cfb495d72bbd2dc33475bf7c2bf4162be83cf9ecbe7507de",
+  ".github/workflows/release.yml": "37f90bc6c6b4f6fdebe6edbe43fc821fc69eb83359d5e53f21c0cf2c3c0520ef"
+ }
+}

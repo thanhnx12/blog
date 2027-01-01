@@ -1,0 +1,770 @@
+#!/usr/bin/env -S python3 -I
+"""Move a pull request through the workflow of .forge/WORKFLOW.md.
+
+  pr status  <number>                      each gate, and who does what next
+  pr open    --title T --body-file F       check, push, and open the pull request
+  pr body    <number>                      print the description, to edit it
+  pr ready   <number> --body-file F        after a repair: check, push, ask for a review
+  pr check   <number>                      local mode: run the checks here, and record the result
+  pr wait    <number>                      wait until the gate ci has a result
+  pr verdict <number> pass|changes --commit SHA --body-file F
+                                           the reviewer records the result
+  pr merge   <number> [--kit-checked SHA]  merge, only when each gate is green
+  pr turn    <number> review|author        set the label that says whose turn it is
+  pr check-body                            read a description from stdin and check it
+
+Exit codes: 0 done, 1 a gate or a check refused, 2 wrong use or a failed command.
+"""
+import argparse
+import base64
+import contextlib
+import datetime
+import fcntl
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SECTIONS = ("Why", "Changes", "Evidence", "Self-review", "Friction")
+SELF_REVIEW_LINES = ("Commit", "Command", "Fixed", "Rejected")
+REVIEW, AUTHOR = "waiting-on-review", "waiting-on-author"
+LABELS = {REVIEW: "0e8a16", AUTHOR: "d93f0b"}
+REVIEW_STATUS = "agent-review"
+LOCAL_STATUS = "forge/local-checks"
+TESTS = "scripts/check"
+CI_JOB = "gate"
+CI_WORKFLOW = "ci.yml"
+KIT_LOCK = ".forge/kit.lock"
+THIS_TOOL = ".forge/bin/pr"
+SETTINGS = ".forge/project.json"
+WAIT_SECONDS = 6000
+CHECK_SECONDS = 5400
+SECONDS_TO_STOP = 30
+START_SECONDS = 600
+POLL_SECONDS = 15
+
+
+class Refused(Exception):
+    pass
+
+
+class Failed(Exception):
+    pass
+
+
+def run(command, stdin=None, env=None):
+    done = subprocess.run(command, input=stdin, env=env, cwd=ROOT, text=True, capture_output=True)
+    if done.returncode:
+        raise Failed(f"{' '.join(command[:4])}: {(done.stderr or done.stdout).strip()}")
+    return done.stdout.strip()
+
+
+def git(*words):
+    return run(["git", *words])
+
+
+def project():
+    return json.loads((ROOT / SETTINGS).read_text())
+
+
+def checks_are_local(settings):
+    place = settings.get("checks", "github")
+    if place not in ("github", "local"):
+        raise Refused(f'"checks" in {SETTINGS} is "{place}": write "github" or "local"')
+    return place == "local"
+
+
+def github_environment():
+    environment = dict(os.environ)
+    if not environment.get("GH_TOKEN"):
+        environment["GH_TOKEN"] = run(["gh", "auth", "token", "--user", project()["account"]])
+    return environment
+
+
+def gh(*words, stdin=None):
+    return run(["gh", *words], stdin=stdin, env=github_environment())
+
+
+def api(path, *words, stdin=None):
+    text = gh("api", f"repos/{project()['repository']}/{path}", *words, stdin=stdin)
+    return json.loads(text) if text else None
+
+
+def send(method, path, content):
+    return api(path, "--method", method, "--input", "-", stdin=json.dumps(content))
+
+
+def sections_of(body):
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL).replace("\r\n", "\n")
+    parts = re.split(r"^## (.+)$", body, flags=re.MULTILINE)
+    return {name.strip(): text.strip() for name, text in zip(parts[1::2], parts[2::2])}
+
+
+def value_of(section, name):
+    found = re.search(rf"^- {re.escape(name)}:[ \t]*(.*(?:\n[ \t]+\S.*)*)$", section, flags=re.MULTILINE)
+    return found.group(1).strip().strip("`") if found else ""
+
+
+def faults_of_body(body):
+    sections = sections_of(body)
+    faults = [f'the section "{name}" is empty or absent' for name in SECTIONS if not sections.get(name)]
+    self_review = sections.get("Self-review", "")
+    faults += [f'"Self-review" has no value for "{name}"' for name in SELF_REVIEW_LINES if not value_of(self_review, name)]
+    if not builders_of(body):
+        faults.append('the section "Builder" names no session: use pr open or pr ready')
+    return faults
+
+
+def faults_for_commit(body, head):
+    commit = value_of(sections_of(body).get("Self-review", ""), "Commit")
+    if not commit or (re.fullmatch(r"[0-9a-f]{7,40}", commit) and head.startswith(commit)):
+        return faults_of_body(body)
+    return [*faults_of_body(body), f'"Self-review" is for {commit}, and the last commit is {head[:12]}']
+
+
+def builders_of(body):
+    return re.findall(r"^- Session: (\S+)$", sections_of(body).get("Builder", ""), flags=re.MULTILINE)
+
+
+def with_builders(body, sessions):
+    body = re.sub(r"\n*^## Builder[ \t]*$.*?(?=^## |\Z)", "\n\n", body.replace("\r\n", "\n"), flags=re.MULTILINE | re.DOTALL).rstrip()
+    lines = "\n".join(f"- Session: {session}" for session in dict.fromkeys(sessions))
+    return f"{body}\n\n## Builder\n\n{lines}\n"
+
+
+def this_session(given):
+    session = given or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if not re.fullmatch(r"[\w-]+", session):
+        raise Refused("the id of this session is not known: give it with --session")
+    return session
+
+
+def latest_ci(head):
+    started = api(f"actions/workflows/{CI_WORKFLOW}/runs?head_sha={head}&event=pull_request")["workflow_runs"]
+    if any(one["status"] != "completed" for one in started):
+        return "running"
+    if not started:
+        return "absent"
+    run_of_ci = max(started, key=lambda one: one["id"])
+    found = api(f"check-suites/{run_of_ci['check_suite_id']}/check-runs?check_name={CI_JOB}&filter=latest")["check_runs"]
+    if not found:
+        return "absent"
+    gate = max(found, key=lambda one: one["id"])
+    if gate["status"] != "completed":
+        return "running"
+    return gate["conclusion"] if run_of_ci["conclusion"] == "success" else run_of_ci["conclusion"]
+
+
+def latest_status(head, context):
+    statuses = api(f"commits/{head}/statuses?per_page=100")
+    return next((one for one in statuses if one["context"] == context), None)
+
+
+def latest_verdict(head):
+    return latest_status(head, REVIEW_STATUS)
+
+
+def record_status(head, context, state, description, address=None):
+    link = {"target_url": address} if address else {}
+    send("POST", f"statuses/{head}", {"state": state, "context": context, "description": description, **link})
+
+
+def record_verdict(head, state, description, address=None):
+    record_status(head, REVIEW_STATUS, state, description, address)
+
+
+def record_local_check(head, state, result, tested):
+    record_status(head, LOCAL_STATUS, state, f"pr check {result}, {tested}, {utc_now():%Y-%m-%dT%H:%M:%SZ}")
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def seconds_since(time_of_github):
+    return (utc_now() - datetime.datetime.strptime(time_of_github, "%Y-%m-%dT%H:%M:%S%z")).total_seconds()
+
+
+def commit_of_main_at_github():
+    return api(f"git/ref/heads/{project()['main']}")["object"]["sha"]
+
+
+def tested_main_and_tree(status):
+    found = re.fullmatch(r"pr check (?:passed|failed at \S+), main ([0-9a-f]{40})(?:, tree ([0-9a-f]{40}))?, \S+", status["description"] or "")
+    return found.groups() if found else (None, None)
+
+
+def latest_local_check(head):
+    status = latest_status(head, LOCAL_STATUS)
+    if not status:
+        return "absent"
+    if status["state"] == "pending" and seconds_since(status["created_at"]) < WAIT_SECONDS:
+        return "running"
+    if status["state"] not in ("success", "failure"):
+        return "stopped with no result"
+    if tested_main_and_tree(status)[0] != commit_of_main_at_github():
+        return "main moved after the check"
+    return "success" if status["state"] == "success" else "failure at " + status["description"].split()[4].rstrip(",")
+
+
+def ci_of(head):
+    return latest_local_check(head) if checks_are_local(project()) else latest_ci(head)
+
+
+def change_of_the_base(main, local):
+    new_run = "" if local else f" close and open the pull request again, because CI starts only for {main},"
+    return f"change the base to {main},{new_run} then run pr ready"
+
+
+def step_for_ci(ci, local, verdict_state):
+    if local and ci != "running" and not ci.startswith("failure"):
+        return "Builder: skill address-review" if verdict_state == "failure" else "Reviewer, or the person who gave the work: pr check"
+    return "CI: pr wait" if ci in ("running", "absent") else "Builder: skill fix-ci"
+
+
+def gates_of(pull, ci, verdict, main, local=False):
+    head = pull["head"]["sha"]
+    body_faults = faults_for_commit(pull["body"] or "", head)
+    state = verdict["state"] if verdict else "absent"
+    reviewer = verdict["description"].rpartition(" ")[2] if verdict else ""
+    same_session = state == "success" and reviewer in builders_of(pull["body"] or "")
+    return [
+        ("open", pull["state"] == "open" and not pull["draft"], pull["state"], "nobody: it is not open"),
+        ("base", pull["base"]["ref"] == main, pull["base"]["ref"],
+         f"Builder: {change_of_the_base(main, local)}"),
+        ("conflicts", pull["mergeable"] is True, {True: "none", False: "conflict", None: "GitHub calculates it"}[pull["mergeable"]],
+         "GitHub: run pr status again in a few seconds" if pull["mergeable"] is None else "Builder: merge main into the branch"),
+        ("self-review", not body_faults, "; ".join(body_faults) or "complete", "Builder: pr ready"),
+        ("ci", ci == "success", ci, step_for_ci(ci, local, state)),
+        ("agent-review", state == "success" and not same_session,
+         "the Builder reviewed its own work" if same_session else state,
+         "Builder: skill address-review" if state == "failure" else "Reviewer: skill review-pr"),
+    ]
+
+
+def read_pull(number):
+    pull = api(f"pulls/{number}")
+    for _ in range(5):
+        if pull["mergeable"] is not None or pull["state"] != "open":
+            break
+        time.sleep(2)
+        pull = api(f"pulls/{number}")
+    return pull
+
+
+def gates(number):
+    pull = read_pull(number)
+    head = pull["head"]["sha"]
+    return pull, gates_of(pull, ci_of(head), latest_verdict(head), project()["main"], checks_are_local(project()))
+
+
+def open_pull(number):
+    pull = api(f"pulls/{number}")
+    if pull["state"] != "open":
+        raise Refused(f"#{number} is not open")
+    return pull
+
+
+def set_turn(number, label):
+    for name, color in LABELS.items():
+        gh("label", "create", name, "--color", color, "--force", "--repo", project()["repository"])
+    present = {one["name"] for one in api(f"issues/{number}/labels")}
+    for old in present & set(LABELS) - {label}:
+        api(f"issues/{number}/labels/{old}", "--method", "DELETE")
+    if label:
+        send("POST", f"issues/{number}/labels", {"labels": [label]})
+
+
+def branch_of_work():
+    branch = git("branch", "--show-current")
+    if branch in ("", project()["main"]):
+        raise Refused("work on a branch, not on main")
+    stop_at_a_secret("name of the branch", "--text", "/dev/stdin", stdin=branch)
+    return branch
+
+
+def say(text):
+    try:
+        print(text, flush=True)
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
+def git_at_github(*words):
+    address = f"https://github.com/{project()['repository']}.git"
+    return run(["git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
+                *(address if word == "ADDRESS" else word for word in words)], env=github_environment())
+
+
+def stop_at_a_secret(place, *arguments, stdin=None):
+    found = subprocess.run([str(ROOT / ".forge/bin/check-secrets"), *arguments], input=stdin, cwd=ROOT, text=True, capture_output=True)
+    if found.returncode:
+        raise Refused(f"there can be a secret in the {place}:\n{found.stdout}{found.stderr}")
+
+
+def stop_at_a_changed_kit():
+    checked = subprocess.run([str(ROOT / ".forge/bin/kit-check")], cwd=ROOT, text=True, capture_output=True)
+    if checked.returncode:
+        raise Refused(f"kit-check failed:\n{checked.stdout}{checked.stderr}")
+
+
+def check_and_push(branch, body):
+    if git("status", "--porcelain"):
+        raise Refused("commit your changes first: the working folder is not clean")
+    head = git("rev-parse", "HEAD")
+    faults = faults_for_commit(body, head)
+    if faults:
+        raise Refused("the description is not complete:\n  " + "\n  ".join(faults))
+    git_at_github("fetch", "--quiet", "ADDRESS", project()["main"])
+    stop_at_a_secret("commit", f"FETCH_HEAD..{head}")
+    stop_at_a_changed_kit()
+    if subprocess.run([str(ROOT / "scripts/check"), "--fast"], cwd=ROOT).returncode:
+        raise Refused("scripts/check --fast failed")
+    git_at_github("push", "--no-follow-tags", "ADDRESS", f"{head}:refs/heads/{branch}")
+    return head
+
+
+def read_file(path):
+    try:
+        return Path(path).read_text()
+    except (OSError, ValueError) as reason:
+        raise Refused(f"the file of --body-file cannot be read: {type(reason).__name__}") from None
+
+
+def read_text_to_send(path, name):
+    text = read_file(path)
+    stop_at_a_secret(name, "--text", "/dev/stdin", stdin=text)
+    return text
+
+
+def do_status(options):
+    pull, found = gates(options.number)
+    print(f"#{options.number} {pull['title']}  ({pull['head']['sha'][:12]})")
+    for name, good, detail, _ in found:
+        print(f"  {'green' if good else 'RED  '}  {name}: {detail}")
+    if pull.get("merged"):
+        print("Next: nothing. It is merged.")
+        return 0
+    print("Next: " + next((step for _, good, _, step in found if not good), "merge: pr merge"))
+    return 0 if all(good for _, good, _, _ in found) else 1
+
+
+def do_open(options):
+    branch = branch_of_work()
+    stop_at_a_secret("title", "--text", "/dev/stdin", stdin=options.title)
+    body = with_builders(read_text_to_send(options.body_file, "description"), [this_session(options.session)])
+    owner = project()["repository"].partition("/")[0]
+    present = api(f"pulls?state=open&head={owner}:{branch}")
+    if present:
+        raise Refused(f"#{present[0]['number']} is open for this branch: use pr ready")
+    check_and_push(branch, body)
+    pull = send("POST", "pulls", {"title": options.title, "body": body, "head": branch, "base": project()["main"]})
+    set_turn(pull["number"], REVIEW)
+    print(pull["html_url"])
+
+
+def do_body(options):
+    print(api(f"pulls/{options.number}")["body"])
+
+
+def do_ready(options):
+    pull = open_pull(options.number)
+    branch = branch_of_work()
+    if branch != pull["head"]["ref"]:
+        raise Refused(f"check out the branch {pull['head']['ref']} first")
+    body = with_builders(read_text_to_send(options.body_file, "description"), [*builders_of(pull["body"] or ""), this_session(options.session)])
+    head = check_and_push(branch, body)
+    send("PATCH", f"pulls/{options.number}", {"body": body})
+    verdict = latest_verdict(head)
+    if verdict and verdict["state"] == "failure":
+        record_verdict(head, "pending", "the Builder answered with no new commit")
+    if checks_are_local(project()) and latest_local_check(head).startswith("failure"):
+        record_status(head, LOCAL_STATUS, "error", "the Builder answered with no new commit: a new pr check is necessary")
+    set_turn(options.number, REVIEW)
+    print(f"#{options.number} waits for a review")
+
+
+def do_wait(options):
+    local = checks_are_local(project())
+    end = time.monotonic() + WAIT_SECONDS
+    head = None
+    while (now := time.monotonic()) < end:
+        pull = open_pull(options.number)
+        if pull["head"]["sha"] != head:
+            head, start = pull["head"]["sha"], now
+        if pull["base"]["ref"] != project()["main"]:
+            raise Refused(f"the base is {pull['base']['ref']}: {change_of_the_base(project()['main'], local)}")
+        if pull["mergeable"] is False:
+            raise Refused("the branch has a conflict with main, and no check can start: merge main into the branch")
+        state = ci_of(head)
+        if state == "absent" and local:
+            raise Refused(f"no check runs: the Reviewer, or the person who gave the work, starts pr check {options.number}")
+        if state not in ("running", "absent"):
+            print(f"ci: {state}")
+            return 0 if state == "success" else 1
+        if state == "absent" and now - start > START_SECONDS:
+            raise Refused("ci did not start: if gh run list shows a run of this commit with no jobs, repair the workflow file, for example checks.yml. If the checks of main are local now, merge main into the branch. Else close and open the pull request again")
+        time.sleep(POLL_SECONDS)
+    raise Refused(f"ci did not end in {WAIT_SECONDS} seconds")
+
+
+def do_verdict(options):
+    session = this_session(options.session)
+    pull = open_pull(options.number)
+    head = pull["head"]["sha"]
+    if options.commit != head:
+        raise Refused(f"you checked {options.commit}, and the last commit is {head}")
+    if pull["base"]["ref"] != project()["main"]:
+        raise Refused(f"the base is {pull['base']['ref']}: a review counts only for {project()['main']}")
+    builders = builders_of(pull["body"] or "")
+    if not builders:
+        raise Refused("the description names no Builder session: the Builder must use pr ready first")
+    if session in builders:
+        raise Refused("a session that built the change cannot review it")
+    evidence = read_text_to_send(options.body_file, "review").strip()
+    if not evidence:
+        raise Refused("the review has no text")
+    word = {"pass": "PASS", "changes": "CHANGES"}[options.result]
+    comment = send("POST", f"issues/{options.number}/comments", {"body": f"**{word}** for {head}\n\n{evidence}\n\nReviewer session: {session}"})
+    record_verdict(head, "success" if options.result == "pass" else "failure", f"{word} by session {session}", comment["html_url"])
+    set_turn(options.number, None if options.result == "pass" else AUTHOR)
+    print(comment["html_url"])
+
+
+def fetched(name):
+    git_at_github("fetch", "--quiet", "ADDRESS", name)
+    return git("rev-parse", "FETCH_HEAD")
+
+
+def tree_of_the_merge(main_commit, head):
+    merged = subprocess.run(["git", "merge-tree", "--write-tree", "--no-messages", main_commit, head], cwd=ROOT, text=True, capture_output=True)
+    if merged.returncode == 1:
+        raise Refused("the branch has a conflict with main: the Builder merges main into the branch")
+    if merged.returncode:
+        raise Failed(f"git merge-tree: {merged.stderr.strip()}")
+    tree = merged.stdout.strip()
+    if tree == git("rev-parse", f"{main_commit}^{{tree}}"):
+        raise Refused("the pull request changes nothing on main: there is nothing to test")
+    return tree
+
+
+def commit_of_the_merge(tree, main_commit, head):
+    return git("-c", "user.name=pr check", "-c", "user.email=pr-check@localhost",
+               "commit-tree", tree, "-p", main_commit, "-p", head, "-m", f"Merge {head} into {main_commit}")
+
+
+def stop_at_a_different_file(folder, commit):
+    environment = {**os.environ, "GIT_INDEX_FILE": str(folder.parent / "index")}
+    command = ["git", "-C", str(folder), "-c", "core.sparseCheckout=false", "-c", "core.fsmonitor=false"]
+    run([*command, "read-tree", commit], env=environment)
+    different = run([*command, "diff", "--name-only"], env=environment)
+    if different:
+        raise Refused(f"the temporary checkout is not the commit: {', '.join(different.splitlines()[:5])}. Look at the git settings of this folder")
+
+
+@contextlib.contextmanager
+def clean_checkout(commit):
+    with tempfile.TemporaryDirectory(prefix="pr-check-", ignore_cleanup_errors=True) as parent:
+        folder = Path(parent).resolve() / "checkout"
+        try:
+            git("-c", "core.hooksPath=/dev/null", "-c", "core.sparseCheckout=false", "worktree", "add", "--quiet", "--detach", str(folder), commit)
+            stop_at_a_different_file(folder, commit)
+            yield folder
+        finally:
+            subprocess.run(["git", "worktree", "remove", "--force", str(folder)], cwd=ROOT, capture_output=True)
+
+
+def folder_of_local_checks():
+    folder = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "forge-pr-check"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return folder
+
+
+@contextlib.contextmanager
+def the_only_check_on_this_machine():
+    with (folder_of_local_checks() / f"lock-{socket.gethostname()}").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            say("a different pr check, or the tests of a killed one, run on this machine: this one waits for its end")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield lock
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def new_log(number, head):
+    name = f"{project()['repository'].replace('/', '-')}-{number}-{head[:12]}-{utc_now():%Y%m%dT%H%M%S%f}.log"
+    path = folder_of_local_checks() / name
+    return path, open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w")
+
+
+def environment_of_a_check():
+    kept = {name: value for name, value in os.environ.items() if not name.startswith(("GIT_", "GH_", "GITHUB_"))}
+    return {**kept, "CI": "true"}
+
+
+def stop_group(process):
+    end = time.monotonic() + SECONDS_TO_STOP
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGTERM)
+        while time.monotonic() < end:
+            process.poll()
+            os.killpg(process.pid, 0)
+            time.sleep(0.1)
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
+
+
+def passes(command, folder, log, end, lock):
+    log.write(f"$ {' '.join(command)}\n")
+    log.flush()
+    before = os.fstat(log.fileno()).st_size
+    try:
+        process = subprocess.Popen([str(folder / command[0]), *command[1:]], cwd=folder, env=environment_of_a_check(),
+                                   stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+                                   pass_fds=[lock.fileno()])
+    except OSError as reason:
+        log.write(f"{command[0]} did not start: {reason}\n")
+        return False
+    try:
+        code = process.wait(max(0, end - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        log.write(f"{command[0]} did not end: all checks together have {CHECK_SECONDS} seconds\n")
+        return False
+    finally:
+        stop_group(process)
+    if command[0] == TESTS and code == 0 and os.fstat(log.fileno()).st_size == before:
+        log.write(f"{command[0]} printed nothing: this is no proof that a test ran\n")
+        return False
+    return code == 0
+
+
+def failed_step(pull, main_commit, merge, log, lock):
+    faults = faults_for_commit(pull["body"] or "", pull["head"]["sha"])
+    if faults:
+        log.write("the description is not complete:\n  " + "\n  ".join(faults) + "\n")
+        return "the-description"
+    end = time.monotonic() + CHECK_SECONDS
+    with clean_checkout(merge) as folder:
+        for command in ([".forge/bin/kit-check"], [".forge/bin/check-secrets", f"{main_commit}..{merge}"],
+                        [TESTS, "--changed", main_commit]):
+            say(f"runs {command[0]}")
+            if not passes(command, folder, log, end, lock):
+                return command[0]
+    return None
+
+
+def on_an_interrupt(action):
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, action)
+
+
+def stop_at_an_interrupt():
+    def stop(number, frame):
+        on_an_interrupt(signal.SIG_IGN)
+        raise Refused(f"{signal.Signals(number).name} stopped the check")
+    on_an_interrupt(stop)
+
+
+def pull_to_check(number, session):
+    pull = open_pull(number)
+    main = project()["main"]
+    if (pull["head"]["repo"] or {}).get("full_name") != project()["repository"]:
+        raise Refused("the branch is in a different repository: this machine does not run the code of a stranger")
+    if pull["base"]["ref"] != main:
+        raise Refused(f"the base is {pull['base']['ref']}: {change_of_the_base(main, True)}")
+    if session in builders_of(pull["body"] or ""):
+        raise Refused("a session that built the change does not check it: the Reviewer, or the person who gave the work, runs pr check")
+    return pull
+
+
+def do_check(options):
+    if not checks_are_local(project()):
+        raise Refused("the checks of this project run on GitHub: use pr wait. If they are local on main now, the Builder merges main into the branch")
+    session = this_session(options.session)
+    stop_at_an_interrupt()
+    with the_only_check_on_this_machine() as lock:
+        return check_here(pull_to_check(options.number, session), lock)
+
+
+def check_here(pull, lock):
+    number, head = pull["number"], pull["head"]["sha"]
+    main_commit = fetched(project()["main"])
+    if fetched(f"refs/pull/{number}/head") != head:
+        raise Refused("the branch changed at this moment: run pr check again")
+    if git("hash-object", THIS_TOOL) not in {blob_at(main_commit, THIS_TOOL), blob_at(head, THIS_TOOL)}:
+        raise Refused(f"{THIS_TOOL} of this folder is not the one of {project()['main']}, and not the one of this pull request: "
+                      f"run git fetch origin && git switch --detach origin/{project()['main']}, and check again")
+    tree = tree_of_the_merge(main_commit, head)
+    merge = commit_of_the_merge(tree, main_commit, head)
+    path, log = new_log(number, head)
+    state, result, tested = "error", "stopped", f"main {main_commit}"
+    with log:
+        say(f"checks {head} merged with {main_commit}\nlog: {path}")
+        try:
+            try:
+                record_local_check(head, "pending", "runs", f"main {main_commit}")
+                step = failed_step(pull, main_commit, merge, log, lock)
+                if step:
+                    state, result = "failure", f"failed at {step}"
+                elif open_pull(number)["head"]["sha"] != head:
+                    raise Refused("the branch has a new commit: run pr check again")
+                else:
+                    state, result, tested = "success", "passed", f"main {main_commit}, tree {tree}"
+            finally:
+                on_an_interrupt(signal.SIG_IGN)
+        finally:
+            try:
+                record_local_check(head, state, result, tested)
+            finally:
+                say(f"{result}. log: {path}")
+    return 0 if state == "success" else 1
+
+
+def blob_at(commit, path):
+    return git("ls-tree", "--object-only", commit, path)
+
+
+def blob_of_fetched_main(path):
+    return blob_at("FETCH_HEAD", path)
+
+
+def files_of_the_kit_in(changed):
+    names = {one[key] for one in changed for key in ("filename", "previous_filename") if key in one}
+    lock = blob_of_fetched_main(KIT_LOCK)
+    of_the_kit = json.loads(git("cat-file", "blob", lock))["files"] if lock else {}
+    return sorted(name for name in names if name in of_the_kit or (name.startswith(".forge/") and name != SETTINGS))
+
+
+def stop_at_an_unchecked_kit(number, head, checked_commit):
+    main = project()["main"]
+    git_at_github("fetch", "--quiet", "ADDRESS", main)
+    changed = api(f"pulls/{number}/files?per_page=100", "--paginate")
+    of_the_kit = files_of_the_kit_in(changed)
+    if of_the_kit and checked_commit != head:
+        raise Refused(f"not merged: it changes files of the kit: {', '.join(of_the_kit)}\n"
+                      f"  The person who gave the work runs tools/kit-sync check <this folder> in forge, with this folder at {head}.\n"
+                      f"  Then they merge with: .forge/bin/pr merge {number} --kit-checked {head}")
+    stop_at_a_different_place_of_the_checks(number, head, changed, checked_commit)
+    checked_tools = {blob_of_fetched_main(THIS_TOOL), *(one["sha"] for one in changed if one["filename"] == THIS_TOOL)}
+    if git("hash-object", THIS_TOOL) not in checked_tools:
+        raise Refused(f"not merged: {THIS_TOOL} of this folder is not the one of {main}, and not the checked one of this pull request. "
+                      f"Run git restore {THIS_TOOL} if you changed it here. Then run git fetch origin && git switch --detach origin/{main}, and merge again")
+
+
+def stop_at_a_different_place_of_the_checks(number, head, changed, checked_commit):
+    blob = blob_of_fetched_main(SETTINGS)
+    local_on_main = checks_are_local(json.loads(git("cat-file", "blob", blob))) if blob else False
+    local_after_the_merge = local_on_main
+    for sha in [one["sha"] for one in changed if one["filename"] == SETTINGS]:
+        local_after_the_merge = checks_are_local(json.loads(base64.b64decode(api(f"git/blobs/{sha}")["content"])))
+    if checks_are_local(project()) not in (local_on_main, local_after_the_merge):
+        raise Refused(f"not merged: {SETTINGS} of this folder and of {project()['main']} do not agree where the checks run. "
+                      f"Run git restore {SETTINGS} if you changed it here. Then run git fetch origin && git switch --detach origin/{project()['main']}, and merge again")
+    if local_on_main != local_after_the_merge and checked_commit != head:
+        raise Refused(f"not merged: it changes where the checks run. Only the person who gave the work permits this: .forge/bin/pr merge {number} --kit-checked {head}")
+
+
+def delete_branch(pull):
+    if (pull["head"]["repo"] or {}).get("full_name") != project()["repository"]:
+        return
+    try:
+        api(f"git/refs/heads/{pull['head']['ref']}", "--method", "DELETE")
+    except Failed as reason:
+        print(f"the branch stays: {reason}")
+
+
+def main_is_the_tested_tree(head, merged_commit):
+    try:
+        tested_main, tested_tree = tested_main_and_tree(latest_status(head, LOCAL_STATUS))
+        merged = api(f"git/commits/{merged_commit}")
+    except Failed as reason:
+        print(reason, file=sys.stderr)
+        return False
+    return merged["tree"]["sha"] == tested_tree and [one["sha"] for one in merged["parents"]] == [tested_main]
+
+
+def do_merge(options):
+    pull, found = gates(options.number)
+    red = [f"{name}: {detail}" for name, good, detail, _ in found if not good]
+    if red:
+        raise Refused("not merged:\n  " + "\n  ".join(red))
+    stop_at_an_unchecked_kit(options.number, pull["head"]["sha"], options.kit_checked)
+    done = send("PUT", f"pulls/{options.number}/merge", {
+        "sha": pull["head"]["sha"], "merge_method": "squash", "commit_title": f"{pull['title']} (#{options.number})",
+        "commit_message": sections_of(pull["body"])["Why"]})
+    print(f"merged as {done['sha']}")
+    delete_branch(pull)
+    if not checks_are_local(project()):
+        return 0
+    if main_is_the_tested_tree(pull["head"]["sha"], done["sha"]):
+        print("main has the tree that pr check tested")
+        return 0
+    print(f"The pull request is merged, but there is no proof that {done['sha']} has the tested tree. Do not merge more. "
+          "Run scripts/check with no option on this commit in a clean checkout, and if it fails, write the issue \"main is red\" and repair main first.", file=sys.stderr)
+    return 1
+
+
+def do_turn(options):
+    set_turn(options.number, {"review": REVIEW, "author": AUTHOR}[options.who])
+
+
+def do_check_body(options):
+    faults = faults_of_body(sys.stdin.read())
+    if faults:
+        raise Refused("the description is not complete:\n  " + "\n  ".join(faults))
+    print("the description is complete")
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def add(name, action, number=True):
+        command = commands.add_parser(name)
+        command.set_defaults(action=action)
+        if number:
+            command.add_argument("number", type=int)
+        return command
+
+    add("status", do_status)
+    add("body", do_body)
+    add("check", do_check).add_argument("--session")
+    add("wait", do_wait)
+    add("merge", do_merge).add_argument("--kit-checked", metavar="SHA")
+    add("turn", do_turn).add_argument("who", choices=("review", "author"))
+    opened = add("open", do_open, number=False)
+    opened.add_argument("--title", required=True)
+    verdict = add("verdict", do_verdict)
+    verdict.add_argument("result", choices=("pass", "changes"))
+    verdict.add_argument("--commit", required=True)
+    for command in (opened, add("ready", do_ready), verdict):
+        command.add_argument("--body-file", required=True)
+        command.add_argument("--session")
+    add("check-body", do_check_body, number=False)
+    return parser.parse_args()
+
+
+def main():
+    options = arguments()
+    try:
+        return options.action(options) or 0
+    except Refused as reason:
+        print(f"refused: {reason}", file=sys.stderr)
+        return 1
+    except (Failed, OSError) as reason:
+        print(f"failed: {reason}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

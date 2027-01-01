@@ -1,0 +1,44 @@
+name: pull request
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  self-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: printf '%s' "$BODY" | .forge/bin/pr check-body
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+  turn:
+    if: >-
+      github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+      startsWith(github.event.comment.body, '/review ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          case "$COMMENT" in
+            "/review ready"*) .forge/bin/pr turn "$NUMBER" review ;;
+            "/review author"*) .forge/bin/pr turn "$NUMBER" author ;;
+          esac
+        env:
+          COMMENT: ${{ github.event.comment.body }}
+          NUMBER: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ github.token }}

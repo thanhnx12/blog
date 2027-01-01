@@ -1,0 +1,24 @@
+name: checks
+on:
+  workflow_call:
+    inputs:
+      base:
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  all:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: site/.node-version
+      - run: scripts/check ${BASE:+--changed "$BASE"}
+        env:
+          BASE: ${{ inputs.base }}

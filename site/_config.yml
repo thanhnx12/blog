@@ -1,0 +1,15 @@
+title: Thanh Nguyen's Blog
+author: Nguyen Xuan Thanh
+timezone: Asia/Ho_Chi_Minh
+permalink: :year/:month/:day/:title/
+theme: icarus
+updated_option: date
+syntax_highlighter: highlight.js
+markdown:
+  images:
+    prepend_root: true
+  plugins:
+    - '@renbaoshuo/markdown-it-katex'
+feed:
+  type: atom
+  path: atom.xml

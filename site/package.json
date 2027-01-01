@@ -1,0 +1,32 @@
+{
+  "name": "blog",
+  "private": true,
+  "type": "module",
+  "hexo": {
+    "version": "8.1.2"
+  },
+  "scripts": {
+    "build": "node build.js",
+    "check-site": "node check-site.js",
+    "preview": "node build.js && hexo server --static --ip 127.0.0.1"
+  },
+  "dependencies": {
+    "@renbaoshuo/markdown-it-katex": "^2.0.2",
+    "bulma-stylus": "^0.9.2-rc.1",
+    "hexo": "^8.1.2",
+    "hexo-component-inferno": "^5.1.0",
+    "hexo-generator-archive": "^2.0.0",
+    "hexo-generator-category": "^2.0.0",
+    "hexo-generator-feed": "^4.0.0",
+    "hexo-generator-index": "^4.0.0",
+    "hexo-generator-tag": "^2.0.0",
+    "hexo-renderer-inferno": "^1.0.2",
+    "hexo-renderer-markdown-it": "^7.1.1",
+    "hexo-renderer-stylus": "^3.0.1",
+    "hexo-server": "^3.0.0",
+    "hexo-theme-icarus": "^7.0.1",
+    "hexo-util": "^4.0.0",
+    "katex": "^0.19.6",
+    "semver": "^7.8.6"
+  }
+}

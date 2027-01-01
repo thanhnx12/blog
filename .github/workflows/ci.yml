@@ -1,0 +1,36 @@
+name: ci
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  start:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: .forge/bin/kit-check
+      - run: .forge/bin/check-secrets "$BASE..HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+  checks:
+    needs: start
+    uses: ./.github/workflows/checks.yml
+    with:
+      base: ${{ github.event.pull_request.base.sha }}
+  gate:
+    needs: [start, checks]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: '[ "$RESULTS" = "success success" ]'
+        env:
+          RESULTS: ${{ needs.start.result }} ${{ needs.checks.result }}

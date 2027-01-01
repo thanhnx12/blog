@@ -1,0 +1,28 @@
+name: main
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  full:
+    uses: ./.github/workflows/checks.yml
+  report:
+    needs: full
+    if: always() && needs.full.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'in:title "main is red"' --json number --jq '.[0].number // empty')
+          text="The full check failed on $GITHUB_SHA: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$text"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "main is red" --body "$text"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,13 @@
+language: en
+description: Notes on vLLM, LLM inference and AMD GPUs.
+url: https://thanhnx12.github.io/blog
+source_dir: source
+public_dir: public
+theme_config:
+  navbar:
+    menu:
+      Home: /
+      Archives: /archives
+      Projects: /projects
+      About: /about
+      Tiếng Việt: https://thanhnx12.github.io/blog/vi/

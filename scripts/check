@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1-}" in
+  '' | --fast) ;;
+  --changed) [ $# -eq 2 ] || { echo "use: scripts/check --changed <commit>" >&2; exit 2; } ;;
+  *) echo "use: scripts/check [--fast | --changed <commit>]" >&2; exit 2 ;;
+esac
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../site"
+installed=node_modules/.package-lock.json
+if [ ! -f "$installed" ] || [ package-lock.json -nt "$installed" ]; then
+  npm ci --no-fund --no-audit
+fi
+npm run build
+npm run check-site

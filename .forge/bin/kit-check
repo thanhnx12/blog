@@ -1,0 +1,73 @@
+#!/usr/bin/env -S python3 -I
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+OF_THE_PROJECT = {".forge/kit.lock", ".forge/project.json"}
+OF_THE_SYSTEM = {"__pycache__", ".DS_Store"}
+
+
+def fault_of_header(text):
+    header = re.match(r"---\n(.*?\n)---\n", text, flags=re.DOTALL)
+    if not header:
+        return "it has no header between two lines ---"
+    values = dict(re.findall(r"^([\w-]+):[ \t]*(.*(?:\n[ \t]+.*)*)$", header.group(1), flags=re.MULTILINE))
+    if re.search(r"^(?![\w.-]+:(\s|$)|[\s#]|- )", header.group(1).rstrip("\n"), flags=re.MULTILINE):
+        return "a line of the header has no name and no space at its start"
+    for name in ("name", "description"):
+        value = values.get(name, "").strip()
+        if not value:
+            return f"the header has no {name}"
+        is_quoted = re.fullmatch(r""" "(\\.|[^"\\])*" | '(''|[^'])*' """, value, flags=re.DOTALL | re.VERBOSE)
+        is_block = re.match(r"[>|][+-]?\s*\n", value)
+        if not is_quoted and not is_block and re.search(r":(\s|$)|\s#|^[`@%&*!?{}\[\],\-'\"|>#]", value):
+            return f"{name} in the header is not valid YAML: put the full text into quotes, or remove the colon or the sign"
+    return None
+
+
+def faults_of_place(root, lock):
+    settings = root / ".forge/project.json"
+    is_local = settings.is_file() and json.loads(settings.read_text()).get("checks") == "local"
+    return [f"{name}: the checks of this project are local, so run tools/kit-sync update in forge: it removes this workflow"
+            for name in lock if is_local and name.startswith(".github/workflows/")]
+
+
+def faults(root):
+    lock = json.loads((root / ".forge/kit.lock").read_text())["files"]
+    found = faults_of_place(root, lock)
+    for name, digest in lock.items():
+        path = root / name
+        if not path.is_file():
+            found.append(f"{name}: absent")
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            found.append(f"{name}: changed")
+        elif name.startswith(".forge/bin/") and not os.access(path, os.X_OK):
+            found.append(f"{name}: not executable")
+    skills = {"/".join(name.split("/")[:3]) for name in lock if name.startswith(".agents/skills/")}
+    for path in sorted(path for folder in (".forge", *skills) for path in (root / folder).rglob("*")):
+        name = path.relative_to(root).as_posix()
+        if path.is_file() and not OF_THE_SYSTEM & set(path.parts) and name not in lock and name not in OF_THE_PROJECT:
+            found.append(f"{name}: not a file of the kit")
+    for path in sorted((root / ".agents/skills").glob("*/SKILL.md")):
+        fault = fault_of_header(path.read_text())
+        if fault:
+            found.append(f"{path.relative_to(root).as_posix()}: {fault}")
+    return found
+
+
+def main():
+    found = faults(Path(__file__).resolve().parents[2])
+    for fault in found:
+        print(fault, file=sys.stderr)
+    if found:
+        print("To change a copied file, change the kit in the repository forge, then run tools/kit-sync update. Put a rule of this project into AGENTS.md.", file=sys.stderr)
+        return 1
+    print("the copy of the kit is correct")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "${1-}" == -* || ("${1-}" =~ ^(pr|variable|workflow)$ && "${2-}" == -*) ]]; then
+  echo "refused: write the command first and its options after it, for example: .forge/bin/gh pr view 7 --comments" >&2
+  exit 1
+fi
+if [ "${1-} ${2-}" = "pr merge" ]; then
+  echo "refused: use .forge/bin/pr merge <number>. It checks the gates." >&2
+  exit 1
+fi
+if [ "${1-}" = gist ] || [ "${1-}" = alias ]; then
+  echo "refused: a gist is a text out of this project, and an alias can hide a command from the checks of this tool" >&2
+  exit 1
+fi
+if [[ "${1-} ${2-}" =~ ^pr\ (create|new)$ ]]; then
+  for word in "$@"; do
+    if [[ "$word" =~ ^(--template(=|$)|-[a-zA-Z]*T) ]]; then
+      echo "refused: this tool does not read the file of --template. Give the text with --body-file, and write a text apart from its option" >&2
+      exit 1
+    fi
+  done
+fi
+here=$(dirname "${BASH_SOURCE[0]}")
+if [ "${1-} ${2-}" = "variable set" ]; then
+  value='' before=''
+  for word in "$@"; do
+    case $before:$word in
+      -b:* | --body:*) value=$word ;;
+      *:--body=*) value=${word#--body=} ;;
+      *:-b=*) value=${word#-b=} ;;
+      *:-b?*) value=${word#-b} ;;
+      *:-f* | *:--env-file*) value=''; break ;;
+    esac
+    before=$word
+  done
+  if [ -z "$value" ]; then
+    echo "refused: give the value of a variable with --body. This tool does not read it from a file or from standard input" >&2
+    exit 1
+  fi
+fi
+text_to_send() {
+  local command=${1-} subcommand=${2-} file letters
+  printf '%s\n' "$@"
+  while [ $# -gt 0 ]; do
+    file=
+    for letters in 1 2 3 4 5 6 7 8; do
+      if [[ ! "${1:0:letters+1}" =~ ^-[a-zA-Z]+$ ]]; then break; fi
+      printf '%s\n' "${1:letters+1}"
+    done
+    if [[ $command != api && $command != workflow && "$1" =~ ^-[a-zA-Z]+F ]]; then
+      echo "refused: write -F and its file apart from other short options, and a text apart from its option" >&2
+      return 1
+    fi
+    case $command:$1 in
+      workflow:--json | workflow:--json=*) if [ "$subcommand" = run ]; then file=-; fi ;;
+      api:--input) file=${2-} ;;
+      api:--input=*) file=${1#*=} ;;
+      api:*=@* | workflow:*=@*) if [ -e "${1#*=@}" ] || [ "${1#*=@}" = - ]; then file=${1#*=@}; fi ;;
+      api:* | workflow:*) ;;
+      *:--body-file | *:--notes-file | *:--from-file | *:--recover | *:-F) file=${2-} ;;
+      *:--body-file=* | *:--notes-file=* | *:--from-file=* | *:--recover=* | *:-F=*) file=${1#*=} ;;
+      *:-F?*) file=${1#-F} ;;
+    esac
+    if [ -n "$file" ]; then
+      if [ ! -f "$file" ]; then
+        echo "refused: an option names a text that is not in a normal file. Put the text into a file, and give its path. For workflow run, give each input with -f <name>=<value>" >&2
+        return 1
+      fi
+      cat -- "$file" || return 1
+    fi
+    shift
+  done
+}
+if ! text=$(text_to_send "$@"); then exit 1; fi
+if ! found=$(printf '%s\n' "$text" | "$here/check-secrets" --text /dev/stdin); then
+  echo "refused: there can be a secret in the text: $found" >&2
+  exit 1
+fi
+setting() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$here/../project.json" "$1"; }
+GH_REPO=$(setting repository)
+if [ -z "${GH_TOKEN-}" ]; then
+  GH_TOKEN=$(gh auth token --user "$(setting account)")
+fi
+export GH_REPO GH_TOKEN
+exec gh "$@"

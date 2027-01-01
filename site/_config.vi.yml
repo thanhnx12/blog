@@ -1,0 +1,13 @@
+language: vi
+description: Ghi chép về vLLM, suy luận LLM và GPU AMD.
+url: https://thanhnx12.github.io/blog/vi
+source_dir: .source-vi
+public_dir: public/vi
+theme_config:
+  navbar:
+    menu:
+      Trang chủ: /
+      Lưu trữ: /archives
+      Dự án: /projects
+      Giới thiệu: /about
+      English: https://thanhnx12.github.io/blog/
