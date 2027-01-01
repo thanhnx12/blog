@@ -1,13 +1,21 @@
 language: en
-description: Notes on vLLM, LLM inference and AMD GPUs.
+description: "A personal logbook: life, interests, engineering, and memories to look back on."
 url: https://thanhnx12.github.io/blog
 source_dir: source
 public_dir: public
 theme_config:
-  navbar:
-    menu:
-      Home: /
-      Archives: /archives
-      Projects: /projects
-      About: /about
-      Tiếng Việt: https://thanhnx12.github.io/blog/vi/
+  github: https://github.com/thanhnx12
+  menu:
+    Home: /
+    Archives: /archives/
+    Projects: /projects/
+    About: /about/
+  other_language:
+    name: Tiếng Việt
+    lang: vi
+    url: https://thanhnx12.github.io/blog/vi/
+  intro:
+    lead: My logbook of life, work and the things I enjoy
+    text:
+      - I write here about my life, what interests me, and my work on <strong>vLLM</strong> and <strong>AMD GPUs</strong>.
+      - I also keep memories here, so that I can come back later and see them again.

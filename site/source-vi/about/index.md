@@ -1,5 +1,7 @@
 ---
 title: Về tôi và trang này
+photo: /images/avatar.jpg
+photo_caption: AI System Engineer. Hà Nội, Việt Nam
 ---
 
 ### Tôi là ai
@@ -20,8 +22,11 @@ Tôi lập trang này vì muốn đi theo con đường ấy. Tôi chưa phải 
 
 ### Về trang này
 
-Blog này là sổ ghi chép cá nhân của tôi, để:
+Blog này là sổ ghi chép cá nhân của tôi. Nó không chỉ nói về tối ưu suy luận LLM. Tôi lập ra nó để:
 
+* **Viết về cuộc sống:** những chuyện ngoài công việc và suy nghĩ của tôi về chúng.
+* **Chia sẻ điều tôi hứng thú:** bất cứ điều gì làm tôi tò mò, dù là kỹ thuật hay không.
+* **Lưu giữ kỷ niệm:** để sau này tôi có thể quay lại xem.
 * **Ghi lại công việc:** nhất là những phần khó của System Engineering, vLLM và hệ sinh thái AMD ROCm.
 * **Chia sẻ điều đã học:** nếu tôi mất nhiều ngày để sửa một lỗi, tôi muốn viết lại để bạn (và tôi sau này) không phải làm lại.
 * **Theo dõi sự trưởng thành:** lưu lại hành trình từ sinh viên mới ra trường đến kỹ sư cấp cao.

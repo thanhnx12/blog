@@ -1,0 +1,11 @@
+<h1>{{ t("chapter." + page.category) if page.category else (page.tag | escape if page.tag else t("archives")) }}</h1>
+{%- for group in years(page.posts) %}
+<section>
+<h2>{{ group.year }}</h2>
+<ul class="entries">
+{%- for post in group.entries %}
+{{ partial("_partial/entry", { post: post, form: "short_day_form" }) }}
+{%- endfor %}
+</ul>
+</section>
+{%- endfor %}

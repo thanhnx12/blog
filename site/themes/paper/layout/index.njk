@@ -1,0 +1,42 @@
+{%- set album = site.data.album or [] -%}
+<section class="intro">
+<div>
+<p class="lead">{{ theme.intro.lead }}</p>
+{%- for text in theme.intro.text %}
+<p>{{ text }}</p>
+{%- endfor %}
+</div>
+{%- if album.length %}
+{{ partial("_partial/photo", { photo: album[0] }) }}
+{%- endif %}
+</section>
+<div class="chapters">
+{%- for chapter in theme.chapters %}
+{%- set posts = posts_of(chapter) %}
+<section>
+<h2>{{ t("chapter." + chapter) }}</h2>
+{%- if posts.length %}
+<ul class="entries">
+{%- for post in posts.slice(0, theme.entries_in_a_chapter) %}
+{{ partial("_partial/entry", { post: post, form: "month_form" }) }}
+{%- endfor %}
+</ul>
+{%- if posts.length > theme.entries_in_a_chapter %}
+<p><a href="{{ url_for("/categories/" + chapter + "/") }}">{{ t("all_entries") }}</a></p>
+{%- endif %}
+{%- else %}
+<p class="soft">{{ t("no_entries") }}</p>
+{%- endif %}
+</section>
+{%- endfor %}
+</div>
+{%- if album.length > 1 %}
+<section>
+<h2>{{ t("album") }}</h2>
+<div class="album">
+{%- for photo in album.slice(1, 4) %}
+{{ partial("_partial/photo", { photo: photo }) }}
+{%- endfor %}
+</div>
+</section>
+{%- endif %}

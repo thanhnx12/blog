@@ -1,0 +1,24 @@
+{%- set parts = headings(page.content) -%}
+<article class="post" data-chapter="{{ chapter_of(page) }}">
+<div class="top">
+<h1 lang="{{ page.lang }}">{{ page.title | escape }}</h1>
+<p class="soft"><time datetime="{{ date_xml(page.date) }}">{{ day(page.date, "day_form") }}</time>, <a href="{{ url_for("/categories/" + chapter_of(page) + "/") }}">{{ t("in_chapter", t("chapter." + chapter_of(page))) }}</a>. {{ t("minutes", minutes(page)) }}</p>
+</div>
+{%- if page.toc and parts.length %}
+<details class="contents" open>
+<summary>{{ t("contents") }}</summary>
+<nav aria-label="{{ t("contents") }}" lang="{{ page.lang }}">
+{%- for part in parts %}
+<a class="level-{{ part.level }}" href="#{{ part.id }}">{{ part.text }}</a>
+{%- endfor %}
+</nav>
+</details>
+<script>if (matchMedia('(max-width: 999px)').matches) document.currentScript.previousElementSibling.open = false;</script>
+{%- endif %}
+<div class="prose" lang="{{ page.lang }}">
+{{ page.content }}
+{%- if page.tags.length %}
+<p class="soft">{{ t("tags") }}: {% for tag in page.tags.toArray() %}<a href="{{ url_for(tag.path) }}">{{ tag.name | escape }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
+{%- endif %}
+</div>
+</article>
