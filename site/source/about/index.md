@@ -10,7 +10,7 @@ My name is **Nguyen Xuan Thanh**.
 
 I graduated from **Hanoi University of Science and Technology (HUST)** with a major in Computer Science. Currently, I work as an AI System Engineer at **Moreh Viet Nam**.
 
-My job sits right at the intersection of AI and accelerated computing. Most of my time is spent digging into **vLLM** and optimizing Large Language Models to run efficiently on **AMD GPUs**. It’s challenging work, but I enjoy the process of making things faster and more efficient.
+My job sits right at the intersection of AI and accelerated computing. Most of my time is spent digging into **vLLM** and optimizing Large Language Models to run efficiently on **AMD GPUs**.
 
 ### Why I started this blog
 
