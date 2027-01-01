@@ -6,11 +6,11 @@ photo_caption: AI System Engineer. Hà Nội, Việt Nam
 
 ### Mình là ai
 
-Mình là **Nguyễn Xuân Thanh**.
+Mình là **Nguyễn Xuân Thành**.
 
 Mình tốt nghiệp ngành Khoa học Máy tính tại **Đại học Bách khoa Hà Nội (HUST)**. Hiện mình là AI System Engineer tại **Moreh Việt Nam**.
 
-Công việc của mình nằm giữa AI và tính toán tăng tốc. Phần lớn thời gian mình tìm hiểu sâu về **vLLM** và tối ưu các mô hình ngôn ngữ lớn để chạy hiệu quả trên **GPU AMD**. Việc này khó, nhưng mình thích quá trình làm cho mọi thứ nhanh hơn và hiệu quả hơn.
+Công việc của mình nằm giữa AI và tính toán tăng tốc. Phần lớn thời gian mình tìm hiểu sâu về **vLLM** và tối ưu các mô hình ngôn ngữ lớn để chạy hiệu quả trên **GPU AMD**.
 
 ### Vì sao mình viết blog
 
